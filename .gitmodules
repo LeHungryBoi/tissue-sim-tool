@@ -1,0 +1,3 @@
+[submodule "tissue-sim-demo"]
+	path = tissue-sim-demo
+	url = https://github.com/LeHungryBoi/tissue-sim-demo.git

@@ -1,0 +1,109 @@
+name: Export latest tissue-sim-demo source
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: tissue-sim-release-export
+  cancel-in-progress: false
+
+jobs:
+  export:
+    name: Pack latest source
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout tool repository and submodule
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+          fetch-depth: 0
+
+      - name: Update submodule to latest application main
+        shell: bash
+        run: |
+          set -euo pipefail
+          git -C tissue-sim-demo fetch --no-tags --depth=1 origin main
+          git -C tissue-sim-demo checkout --detach FETCH_HEAD
+          echo "SOURCE_SHA=$(git -C tissue-sim-demo rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "TOOL_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "SOURCE_REF=main" >> "$GITHUB_ENV"
+
+      - name: Read archive settings
+        id: settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "preset=$(jq -r '.archive.xz_preset' tool.config.json)" >> "$GITHUB_OUTPUT"
+          echo "extreme=$(jq -r '.archive.xz_extreme' tool.config.json)" >> "$GITHUB_OUTPUT"
+          echo "threads=$(jq -r '.archive.xz_threads' tool.config.json)" >> "$GITHUB_OUTPUT"
+          echo "retention=$(jq -r '.archive.artifact_retention_days' tool.config.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Create compressed source archive and manifest
+        env:
+          CHANNEL: release
+          XZ_PRESET: \${{ steps.settings.outputs.preset }}
+          XZ_EXTREME: \${{ steps.settings.outputs.extreme }}
+          XZ_THREADS: \${{ steps.settings.outputs.threads }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+
+          if [[ "$XZ_EXTREME" == "true" ]]; then
+            XZ_LEVEL="-\${XZ_PRESET}e"
+          else
+            XZ_LEVEL="-\${XZ_PRESET}"
+          fi
+
+          tar \
+            --exclude-vcs \
+            --exclude='node_modules' \
+            --exclude='*/node_modules' \
+            --exclude='**/node_modules' \
+            --exclude='.cache' \
+            --exclude='*/.cache' \
+            --exclude='**/.cache' \
+            --exclude='coverage' \
+            --exclude='*/coverage' \
+            --exclude='**/coverage' \
+            -C tissue-sim-demo -cf - . \
+            | xz "$XZ_LEVEL" "-T\${XZ_THREADS}" -c > out/tissue-sim-demo-source.tar.xz
+
+          CHANNEL="$CHANNEL" SOURCE_REPO="LeHungryBoi/tissue-sim-demo" \
+            SOURCE_REF="$SOURCE_REF" SOURCE_SHA="$SOURCE_SHA" TOOL_SHA="$TOOL_SHA" \
+            RUN_ID="$GITHUB_RUN_ID" RUN_NUMBER="$GITHUB_RUN_NUMBER" \
+            python3 - <<'PY'
+          import json, os
+          from datetime import datetime, timezone
+
+          manifest = {
+              "channel": os.environ["CHANNEL"],
+              "source_repository": os.environ["SOURCE_REPO"],
+              "requested_ref": os.environ["SOURCE_REF"],
+              "resolved_source_sha": os.environ["SOURCE_SHA"],
+              "tool_repository": os.environ["GITHUB_REPOSITORY"],
+              "tool_repository_sha": os.environ["TOOL_SHA"],
+              "workflow_run_id": os.environ["RUN_ID"],
+              "workflow_run_number": os.environ["RUN_NUMBER"],
+              "exported_at": datetime.now(timezone.utc).isoformat()
+          }
+          with open("out/manifest.json", "w", encoding="utf-8") as f:
+              json.dump(manifest, f, indent=2)
+              f.write("\n")
+          PY
+
+          ls -lh out
+
+      - name: Upload source package
+        uses: actions/upload-artifact@v7
+        with:
+          name: tissue-sim-release-source
+          path: out/*
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: \${{ steps.settings.outputs.retention }}
