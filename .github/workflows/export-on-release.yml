@@ -46,22 +46,25 @@ jobs:
       - name: Create compressed source archive and manifest
         env:
           CHANNEL: release
-          XZ_PRESET: \${{ steps.settings.outputs.preset }}
-          XZ_EXTREME: \${{ steps.settings.outputs.extreme }}
-          XZ_THREADS: \${{ steps.settings.outputs.threads }}
+          XZ_PRESET: ${{ steps.settings.outputs.preset }}
+          XZ_EXTREME: ${{ steps.settings.outputs.extreme }}
+          XZ_THREADS: ${{ steps.settings.outputs.threads }}
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p out
 
           if [[ "$XZ_EXTREME" == "true" ]]; then
-            XZ_LEVEL="-\${XZ_PRESET}e"
+            XZ_LEVEL="-${XZ_PRESET}e"
           else
-            XZ_LEVEL="-\${XZ_PRESET}"
+            XZ_LEVEL="-${XZ_PRESET}"
           fi
 
           tar \
             --exclude-vcs \
+            --exclude='.git' \
+            --exclude='*/.git' \
+            --exclude='**/.git' \
             --exclude='node_modules' \
             --exclude='*/node_modules' \
             --exclude='**/node_modules' \
@@ -72,7 +75,7 @@ jobs:
             --exclude='*/coverage' \
             --exclude='**/coverage' \
             -C tissue-sim-demo -cf - . \
-            | xz "$XZ_LEVEL" "-T\${XZ_THREADS}" -c > out/tissue-sim-demo-source.tar.xz
+            | xz "$XZ_LEVEL" "-T${XZ_THREADS}" -c > out/tissue-sim-demo-source.tar.xz
 
           CHANNEL="$CHANNEL" SOURCE_REPO="LeHungryBoi/tissue-sim-demo" \
             SOURCE_REF="$SOURCE_REF" SOURCE_SHA="$SOURCE_SHA" TOOL_SHA="$TOOL_SHA" \
@@ -106,4 +109,4 @@ jobs:
           path: out/*
           if-no-files-found: error
           compression-level: 0
-          retention-days: \${{ steps.settings.outputs.retention }}
+          retention-days: ${{ steps.settings.outputs.retention }}
