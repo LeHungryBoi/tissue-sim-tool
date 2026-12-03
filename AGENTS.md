@@ -9,8 +9,9 @@ This repository is the transport and automation layer for `LeHungryBoi/tissue-si
 - Work directly on the existing `main` branch.
 - Do not create branches.
 - Do not open pull requests.
-- Do not rewrite or force-push repository history unless the user explicitly requests it.
-- Keep commits focused and avoid committing generated export archives or run output.
+- **This rule applies only to `LeHungryBoi/tissue-sim-tool`: always replace the `main` branch history with a force-pushed, single-snapshot commit that has no previous `main` commit as its parent.** The purpose is to keep this tooling repository's visible Git history to the latest snapshot only; do not accumulate ordinary commits.
+- Never apply the force-push/history-replacement rule to `LeHungryBoi/tissue-sim-demo` or any other repository. Preserve their normal Git history.
+- Keep the snapshot focused on the current tooling files. Do not commit generated export archives or run output.
 
 ## Export rules
 
